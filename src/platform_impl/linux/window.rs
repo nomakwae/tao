@@ -952,14 +952,14 @@ impl Window {
         unsafe { gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window.as_ptr() as *mut _) };
       let surface = unsafe { std::ptr::NonNull::new_unchecked(surface) };
       let window_handle = rwh_06::WaylandWindowHandle::new(surface);
-      return Ok(rwh_06::RawWindowHandle::Wayland(window_handle));
+      Ok(rwh_06::RawWindowHandle::Wayland(window_handle))
     }
 
     #[cfg(feature = "x11")]
     {
       let xid = unsafe { gdk_x11_sys::gdk_x11_window_get_xid(window.as_ptr() as *mut _) };
       let window_handle = rwh_06::XlibWindowHandle::new(xid);
-      return Ok(rwh_06::RawWindowHandle::Xlib(window_handle));
+      Ok(rwh_06::RawWindowHandle::Xlib(window_handle))
     }
 
     #[cfg(not(any(feature = "x11", feature = "wayland")))]
