@@ -944,31 +944,32 @@ impl Window {
   #[cfg(feature = "rwh_06")]
   #[inline]
   pub fn raw_window_handle_rwh_06(&self) -> Result<rwh_06::RawWindowHandle, rwh_06::HandleError> {
-    if let Some(window) = self.window.window() {
-      if self.is_wayland() {
-        let surface =
-          unsafe { gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window.as_ptr() as *mut _) };
-        let surface = unsafe { std::ptr::NonNull::new_unchecked(surface) };
-        let window_handle = rwh_06::WaylandWindowHandle::new(surface);
-        Ok(rwh_06::RawWindowHandle::Wayland(window_handle))
-      } else {
-        #[cfg(feature = "x11")]
-        {
-          let xid = unsafe { gdk_x11_sys::gdk_x11_window_get_xid(window.as_ptr() as *mut _) };
-          let window_handle = rwh_06::XlibWindowHandle::new(xid);
-          Ok(rwh_06::RawWindowHandle::Xlib(window_handle))
-        }
-        #[cfg(not(feature = "x11"))]
-        Err(rwh_06::HandleError::Unavailable)
-      }
-    } else {
-      Err(rwh_06::HandleError::Unavailable)
+    let window = self.window.window().ok_or(rwh_06::HandleError::Unavailable)?;
+
+    #[cfg(feature = "wayland")]
+    if self.is_wayland() {
+      let surface =
+        unsafe { gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window.as_ptr() as *mut _) };
+      let surface = unsafe { std::ptr::NonNull::new_unchecked(surface) };
+      let window_handle = rwh_06::WaylandWindowHandle::new(surface);
+      return Ok(rwh_06::RawWindowHandle::Wayland(window_handle));
     }
+
+    #[cfg(feature = "x11")]
+    {
+      let xid = unsafe { gdk_x11_sys::gdk_x11_window_get_xid(window.as_ptr() as *mut _) };
+      let window_handle = rwh_06::XlibWindowHandle::new(xid);
+      return Ok(rwh_06::RawWindowHandle::Xlib(window_handle));
+    }
+
+    #[cfg(not(any(feature = "x11", feature = "wayland")))]
+    Err(rwh_06::HandleError::Unavailable)
   }
 
   #[cfg(feature = "rwh_06")]
   #[inline]
   pub fn raw_display_handle_rwh_06(&self) -> Result<rwh_06::RawDisplayHandle, rwh_06::HandleError> {
+    #[cfg(feature = "wayland")]
     if self.is_wayland() {
       let display = unsafe {
         gdk_wayland_sys::gdk_wayland_display_get_wl_display(self.window.display().as_ptr() as *mut _)
@@ -976,22 +977,23 @@ impl Window {
       let display = unsafe { std::ptr::NonNull::new_unchecked(display) };
       let display_handle = rwh_06::WaylandDisplayHandle::new(display);
       Ok(rwh_06::RawDisplayHandle::Wayland(display_handle))
-    } else {
-      #[cfg(feature = "x11")]
-      if let Ok(xlib) = x11_dl::xlib::Xlib::open() {
-        unsafe {
-          let display = (xlib.XOpenDisplay)(std::ptr::null());
-          let screen = (xlib.XDefaultScreen)(display) as _;
-          let display = std::ptr::NonNull::new_unchecked(display as _);
-          let display_handle = rwh_06::XlibDisplayHandle::new(Some(display), screen);
-          Ok(rwh_06::RawDisplayHandle::Xlib(display_handle))
-        }
-      } else {
-        Err(rwh_06::HandleError::Unavailable)
+    }
+
+    #[cfg(feature = "x11")]
+    if let Ok(xlib) = x11_dl::xlib::Xlib::open() {
+      unsafe {
+        let display = (xlib.XOpenDisplay)(std::ptr::null());
+        let screen = (xlib.XDefaultScreen)(display) as _;
+        let display = std::ptr::NonNull::new_unchecked(display as _);
+        let display_handle = rwh_06::XlibDisplayHandle::new(Some(display), screen);
+        Ok(rwh_06::RawDisplayHandle::Xlib(display_handle))
       }
-      #[cfg(not(feature = "x11"))]
+    } else {
       Err(rwh_06::HandleError::Unavailable)
     }
+
+    #[cfg(not(any(feature = "x11", feature = "wayland")))]
+    Err(rwh_06::HandleError::Unavailable)
   }
 
   pub fn set_skip_taskbar(&self, skip: bool) -> Result<(), ExternalError> {

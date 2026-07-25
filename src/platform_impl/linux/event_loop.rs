@@ -116,6 +116,7 @@ impl<T> EventLoopWindowTarget<T> {
 
   #[cfg(feature = "rwh_06")]
   pub fn raw_display_handle_rwh_06(&self) -> Result<rwh_06::RawDisplayHandle, rwh_06::HandleError> {
+    #[cfg(feature = "wayland")]
     if self.is_wayland() {
       let display = unsafe {
         gdk_wayland_sys::gdk_wayland_display_get_wl_display(self.display.as_ptr() as *mut _)
@@ -123,22 +124,23 @@ impl<T> EventLoopWindowTarget<T> {
       let display = unsafe { std::ptr::NonNull::new_unchecked(display) };
       let display_handle = rwh_06::WaylandDisplayHandle::new(display);
       Ok(rwh_06::RawDisplayHandle::Wayland(display_handle))
-    } else {
-      #[cfg(feature = "x11")]
-      unsafe {
-        if let Ok(xlib) = x11_dl::xlib::Xlib::open() {
-          let display = (xlib.XOpenDisplay)(std::ptr::null());
-          let screen = (xlib.XDefaultScreen)(display) as _;
-          let display = std::ptr::NonNull::new_unchecked(display as _);
-          let display_handle = rwh_06::XlibDisplayHandle::new(Some(display), screen);
-          Ok(rwh_06::RawDisplayHandle::Xlib(display_handle))
-        } else {
-          Err(rwh_06::HandleError::Unavailable)
-        }
-      }
-      #[cfg(not(feature = "x11"))]
-      Err(rwh_06::HandleError::Unavailable)
     }
+
+    #[cfg(feature = "x11")]
+    unsafe {
+      if let Ok(xlib) = x11_dl::xlib::Xlib::open() {
+        let display = (xlib.XOpenDisplay)(std::ptr::null());
+        let screen = (xlib.XDefaultScreen)(display) as _;
+        let display = std::ptr::NonNull::new_unchecked(display as _);
+        let display_handle = rwh_06::XlibDisplayHandle::new(Some(display), screen);
+        Ok(rwh_06::RawDisplayHandle::Xlib(display_handle))
+      } else {
+        Err(rwh_06::HandleError::Unavailable)
+      }
+    }
+
+    #[cfg(not(any(feature = "x11", feature = "wayland")))]
+    Err(rwh_06::HandleError::Unavailable)
   }
 
   pub fn is_wayland(&self) -> bool {
